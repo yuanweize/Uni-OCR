@@ -8,7 +8,7 @@ Uni-OCR utilizes [`uv`](https://github.com/astral-sh/uv) for fast, deterministic
 
 ### Prerequisites
 
-- Python 3.10 or higher
+- Python 3.11 or higher
 - `uv` installed (`curl -LsSf https://astral.sh/uv/install.sh | sh` or `brew install uv`)
 - (Optional) Docker for containerized testing
 
