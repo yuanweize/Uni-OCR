@@ -30,8 +30,8 @@ export default function Login() {
       } else {
         navigate('/');
       }
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Login failed');
+    } catch (err) {
+      setError(axios.isAxiosError<{ detail?: string }>(err) ? err.response?.data?.detail || 'Login failed' : 'Login failed');
     } finally {
       setLoading(false);
     }
@@ -52,8 +52,8 @@ export default function Login() {
       setPassword('');
       setNewPassword('');
       setError('Password updated. Please log in with your new password.');
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to update password');
+    } catch (err) {
+      setError(axios.isAxiosError<{ detail?: string }>(err) ? err.response?.data?.detail || 'Failed to update password' : 'Failed to update password');
     } finally {
       setLoading(false);
     }

@@ -8,7 +8,7 @@ export default function OcrConsole({ isPublic }: { isPublic: boolean }) {
   const [format, setFormat] = useState('markdown');
   const [loading, setLoading] = useState(false);
   
-  const [result, setResult] = useState<any>(null);
+  const [result, setResult] = useState<{ text?: string; markdown?: string; [key: string]: unknown } | null>(null);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
   
@@ -100,14 +100,14 @@ export default function OcrConsole({ isPublic }: { isPublic: boolean }) {
                 } else if (data.type === 'error') {
                   setLogs(prev => [...prev, `[ERROR] ${data.message}`]);
                 }
-              } catch (e) {}
+              } catch { /* Ignore a malformed event and continue consuming the stream. */ }
             }
           }
         }
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
-      setLogs(prev => [...prev, `[SYSTEM ERROR] ${err.message}`]);
+      setLogs(prev => [...prev, `[SYSTEM ERROR] ${err instanceof Error ? err.message : String(err)}`]);
     } finally {
       setLoading(false);
     }
@@ -138,11 +138,11 @@ export default function OcrConsole({ isPublic }: { isPublic: boolean }) {
       let dlMime = 'text/plain';
 
       if (format === 'markdown') {
-        displayContent = result.markdown;
+        displayContent = result.markdown ?? '';
         dlExt = 'md';
         dlMime = 'text/markdown';
       } else if (format === 'text') {
-        displayContent = result.text;
+        displayContent = result.text ?? '';
       } else if (format === 'json') {
         displayContent = JSON.stringify(result, null, 2);
         dlExt = 'json';
@@ -177,8 +177,8 @@ export default function OcrConsole({ isPublic }: { isPublic: boolean }) {
     );
 
     let displayContent = '';
-    if (format === 'markdown') displayContent = result.markdown;
-    else if (format === 'text') displayContent = result.text;
+    if (format === 'markdown') displayContent = result.markdown ?? '';
+    else if (format === 'text') displayContent = result.text ?? '';
     else if (format === 'json') displayContent = JSON.stringify(result, null, 2);
 
     return (
