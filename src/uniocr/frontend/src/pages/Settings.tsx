@@ -1,17 +1,32 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { ShieldAlert, Globe, Lock, QrCode, Key, Cpu, Trash2, Server, HardDrive, Clock, Copy, Check, X, Terminal, ExternalLink, Tag } from 'lucide-react';
 import { Network } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 
+interface Config { is_ocr_public: boolean; is_2fa_enabled: boolean }
+interface ApiKey { id: number; name: string; prefix: string; created_at: string }
+interface ModelInfo { name: string; status: string; version: string; active: boolean }
+interface SystemInfo {
+  uniocr_version: string; os: string; release: string; arch: string; python_version: string;
+  cpu_model: string; cpu_cores: number | null; cpu_percent: number;
+  gpu_model: string; gpu_percent: number; memory_used_gb: number; memory_total_gb: number;
+  memory_used_percent: number; disk_used_gb: number; disk_total_gb: number; disk_used_percent: number;
+  swap_used_gb: number; swap_total_gb: number; swap_percent: number;
+  network_ip: string; uptime_hours: number; ai_models: Record<string, ModelInfo>;
+}
+function errorDetail(err: unknown, fallback: string): string {
+  return axios.isAxiosError<{ detail?: string }>(err) ? err.response?.data?.detail || fallback : fallback;
+}
+
 export default function Settings() {
-  const [config, setConfig] = useState<any>(null);
-  const [systemInfo, setSystemInfo] = useState<any>(null);
-  const [apiKeys, setApiKeys] = useState<any[]>([]);
+  const [config, setConfig] = useState<Config | null>(null);
+  const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
+  const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
   const [newKeyName, setNewKeyName] = useState('');
   
   const [newPassword, setNewPassword] = useState('');
-  const [setup2fa, setSetup2fa] = useState<any>(null);
+  const [setup2fa, setSetup2fa] = useState<{ secret: string; uri: string } | null>(null);
   const [verifyCode, setVerifyCode] = useState('');
   const [passwordFor2fa, setPasswordFor2fa] = useState('');
   const [message, setMessage] = useState({ text: '', type: '' });
@@ -20,14 +35,14 @@ export default function Settings() {
   const [keyCopied, setKeyCopied] = useState(false);
   const [testCodeSnippet, setTestCodeSnippet] = useState<string | null>(null);
 
-  const loadSystemInfo = async () => {
+  const loadSystemInfo = useCallback(async () => {
     try {
       const sysRes = await axios.get('/api/system/info');
       setSystemInfo(sysRes.data);
-    } catch (err) {}
-  };
+    } catch { /* Keep the last known system snapshot on transient errors. */ }
+  }, []);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       const [confRes, keysRes] = await Promise.all([
         axios.get('/api/config'),
@@ -36,23 +51,24 @@ export default function Settings() {
       setConfig(confRes.data);
       setApiKeys(keysRes.data);
       await loadSystemInfo();
-    } catch (err) {
+    } catch {
       setMessage({ text: 'Failed to load settings. Please log in again.', type: 'error' });
     }
-  };
+  }, [loadSystemInfo]);
 
   useEffect(() => {
-    loadData();
+    const initial = setTimeout(loadData, 0);
     const interval = setInterval(loadSystemInfo, 3000);
-    return () => clearInterval(interval);
-  }, []);
+    return () => { clearTimeout(initial); clearInterval(interval); };
+  }, [loadData, loadSystemInfo]);
 
   const handleTogglePublic = async () => {
+    if (!config) return;
     try {
       await axios.post('/api/config', { is_ocr_public: !config.is_ocr_public });
       setConfig({ ...config, is_ocr_public: !config.is_ocr_public });
       setMessage({ text: 'Visibility updated', type: 'success' });
-    } catch (err) {
+    } catch {
       setMessage({ text: 'Update failed', type: 'error' });
     }
   };
@@ -63,7 +79,7 @@ export default function Settings() {
       await axios.post('/api/config', { new_password: newPassword });
       setNewPassword('');
       setMessage({ text: 'Password updated successfully', type: 'success' });
-    } catch (err) {
+    } catch {
       setMessage({ text: 'Failed to update password', type: 'error' });
     }
   };
@@ -75,8 +91,8 @@ export default function Settings() {
       setSetup2fa(res.data);
       setPasswordFor2fa('');
       setMessage({ text: 'Scan the QR code and verify', type: 'success' });
-    } catch (err: any) {
-      setMessage({ text: err.response?.data?.detail || 'Setup failed', type: 'error' });
+    } catch (err) {
+      setMessage({ text: errorDetail(err, 'Setup failed'), type: 'error' });
     }
   };
 
@@ -88,8 +104,8 @@ export default function Settings() {
       setVerifyCode('');
       loadData();
       setMessage({ text: '2FA successfully enabled!', type: 'success' });
-    } catch (err: any) {
-      setMessage({ text: err.response?.data?.detail || 'Verification failed', type: 'error' });
+    } catch (err) {
+      setMessage({ text: errorDetail(err, 'Verification failed'), type: 'error' });
     }
   };
 
@@ -104,8 +120,8 @@ export default function Settings() {
       setNewlyCreatedKey(rawKey);
       setKeyCopied(false);
       
-    } catch (err: any) {
-      setMessage({ text: err.response?.data?.detail || 'Failed to create API key', type: 'error' });
+    } catch (err) {
+      setMessage({ text: errorDetail(err, 'Failed to create API key'), type: 'error' });
     }
   };
 
@@ -114,7 +130,7 @@ export default function Settings() {
     try {
       await axios.delete(`/api/apikeys/${id}`);
       loadData();
-    } catch (err) {
+    } catch {
       setMessage({ text: 'Failed to revoke API key', type: 'error' });
     }
   };
@@ -236,7 +252,7 @@ export default function Settings() {
               <span className="text-xs font-bold uppercase tracking-wider">Accelerators & AI Models</span>
             </div>
             <div className="flex flex-col gap-2">
-              {systemInfo.ai_models && Object.entries(systemInfo.ai_models).map(([key, model]: [string, any]) => (
+              {systemInfo.ai_models && Object.entries(systemInfo.ai_models).map(([key, model]) => (
                 <div key={key} className="flex flex-col gap-1 bg-white/5 p-3 rounded-lg border border-white/5">
                   <div className="flex items-center justify-between">
                     <span className="text-white/80 text-sm font-medium">{model.name}</span>
